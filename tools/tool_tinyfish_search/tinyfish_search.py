@@ -19,8 +19,12 @@ def tinyfish_search(query: str, location: str = "", language: str = "", max_resu
             url="https://api.search.tinyfish.ai",
             headers={"X-API-Key": tinyfish_api_key, "X-TF-Client-Name": "maxkb"},
             params=params,
-            timeout=30
+            timeout=30,
+            allow_redirects=False
         )
+        # 不跟随重定向，避免把 X-API-Key 转发到其他主机
+        if 300 <= rep.status_code < 400:
+            raise requests.exceptions.HTTPError(f"unexpected redirect (HTTP {rep.status_code})", response=rep)
         rep.raise_for_status()
         data = rep.json()
         results = data.get("results") or []

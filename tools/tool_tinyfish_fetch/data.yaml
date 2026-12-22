@@ -2,4 +2,4 @@ name: TinyFish 网页抓取
 tags:
   - 联网搜索
 title: 使用 TinyFish Fetch API 抓取网页并返回 Markdown 正文
-description: 基于 TinyFish Fetch API 的网页抓取工具。输入一个或多个 URL，返回页面标题和正文（Markdown、HTML 或 JSON），需要时在浏览器中渲染 JavaScript。可与 TinyFish 搜索配套使用。
+description: 基于 TinyFish Fetch API 的网页抓取工具。输入一个或多个 URL，返回页面标题和正文（Markdown 或 HTML），需要时在浏览器中渲染 JavaScript。可与 TinyFish 搜索配套使用。

@@ -4,8 +4,8 @@
 
 ## 一、功能说明
 
-- 一次可抓取多个 URL（最多 10 个，用空格或换行分隔；未写 `http(s)://` 时自动补 `https://`）
-- 返回 Markdown（默认）、HTML 或 JSON 格式的正文
+- 一次可抓取多个 URL（最多 10 个，用空格、换行或逗号分隔，也可传 JSON 数组；未写 `http(s)://` 时自动补 `https://`）
+- 返回 Markdown（默认）或 HTML 格式的正文
 - 需要时在浏览器中渲染 JavaScript 页面
 - 单个 URL 抓取失败时在 `errors` 中返回原因，不影响其他 URL
 
@@ -21,25 +21,39 @@
 
 | 参数名 | 数据类型 | 必填 | 来源 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `urls` | string | 是 | 引用参数 | 一个或多个 URL |
-| `format` | string | 否 | 引用参数 | `markdown`（默认）/ `html` / `json`，其他值按 `markdown` 处理 |
+| `urls` | string | 是 | 引用参数 | 一个或多个 URL，用空格、换行或逗号分隔，或 JSON 数组 |
+| `format` | string | 否 | 引用参数 | `markdown`（默认）/ `html`，其他值按 `markdown` 处理 |
 | `max_chars` | int | 否 | 自定义参数 | 每个页面正文的最大字符数，默认 8000，超出部分截断并标记 `truncated` |
 
 ## 三、工具内容（Python）
 
 ```python
 import json
+import re
 import requests
 
 
 def tinyfish_fetch(urls: str, format: str = "markdown", max_chars: int = 8000, tinyfish_api_key: str = ""):
     try:
+        parts = urls
+        if isinstance(urls, str) and urls.strip().startswith("["):
+            try:
+                parts = json.loads(urls)
+            except ValueError:
+                pass
+        if not isinstance(parts, (list, tuple)):
+            # URL 本身可能含逗号：只在空白处，或逗号后紧跟 http(s):// 时拆分；不带路径的裸域名直接按逗号拆分
+            parts = [
+                p
+                for token in re.split(r"\s+|[,，、;；]+(?=https?://)", str(urls or ""), flags=re.I)
+                for p in (re.split(r"[,，、;；]", token) if "/" not in token else [token])
+            ]
         url_list = []
-        for u in str(urls or "").split():
-            u = u.strip().rstrip(",")
+        for u in parts:
+            u = str(u or "").strip().rstrip(",，、;；")
             if not u:
                 continue
-            if not u.startswith(("http://", "https://")):
+            if not u.lower().startswith(("http://", "https://")):
                 u = "https://" + u
             url_list.append(u)
         if not url_list:
@@ -49,15 +63,19 @@ def tinyfish_fetch(urls: str, format: str = "markdown", max_chars: int = 8000, t
         if not tinyfish_api_key:
             return json.dumps({"success": False, "message": "tinyfish_api_key 不能为空", "error": "missing_tinyfish_api_key"}, ensure_ascii=False)
         fmt = (format or "markdown").strip().lower()
-        if fmt not in ("markdown", "html", "json"):
+        if fmt not in ("markdown", "html"):
             fmt = "markdown"
 
         rep = requests.post(
             url="https://api.fetch.tinyfish.ai",
             headers={"X-API-Key": tinyfish_api_key, "X-TF-Client-Name": "maxkb", "Content-Type": "application/json"},
             json={"urls": url_list, "format": fmt},
-            timeout=150
+            timeout=150,
+            allow_redirects=False
         )
+        # 不跟随重定向，避免把 X-API-Key 转发到其他主机
+        if 300 <= rep.status_code < 400:
+            raise requests.exceptions.HTTPError(f"unexpected redirect (HTTP {rep.status_code})", response=rep)
         rep.raise_for_status()
         data = rep.json()
         try:
@@ -94,6 +112,31 @@ def tinyfish_fetch(urls: str, format: str = "markdown", max_chars: int = 8000, t
         return json.dumps({"success": False, "message": "处理 TinyFish 抓取响应时发生错误", "error": str(e)}, ensure_ascii=False)
 ```
 
-## 四、相关链接
+## 四、调用示例
+
+在工作流中引用：`urls` 选择上游节点输出的链接，`max_chars` 填 `6000`。直接调用（Python）：
+
+```python
+r = tinyfish_fetch(urls="https://example.com, https://example.com/no-such-page", max_chars=6000, tinyfish_api_key="你的 API Key")
+```
+
+返回结构（JSON 字符串，内容为示意，每个结果只列出主要字段）：
+
+```json
+{
+  "success": true,
+  "message": "TinyFish 网页抓取完成",
+  "results": [
+    {"url": "https://example.com", "final_url": "https://example.com", "title": "Example Domain", "text": "This domain is for use in documentation examples...", "format": "markdown"}
+  ],
+  "errors": [
+    {"url": "https://example.com/no-such-page", "error": "page_not_found", "status": 404}
+  ]
+}
+```
+
+正文超过 `max_chars` 时会被截断，并带有 `"truncated": true`。
+
+## 五、相关链接
 
 - TinyFish 文档：https://docs.tinyfish.ai

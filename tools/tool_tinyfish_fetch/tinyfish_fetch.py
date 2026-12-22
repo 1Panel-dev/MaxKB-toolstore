@@ -1,15 +1,29 @@
 import json
+import re
 import requests
 
 
 def tinyfish_fetch(urls: str, format: str = "markdown", max_chars: int = 8000, tinyfish_api_key: str = ""):
     try:
+        parts = urls
+        if isinstance(urls, str) and urls.strip().startswith("["):
+            try:
+                parts = json.loads(urls)
+            except ValueError:
+                pass
+        if not isinstance(parts, (list, tuple)):
+            # URL 本身可能含逗号：只在空白处，或逗号后紧跟 http(s):// 时拆分；不带路径的裸域名直接按逗号拆分
+            parts = [
+                p
+                for token in re.split(r"\s+|[,，、;；]+(?=https?://)", str(urls or ""), flags=re.I)
+                for p in (re.split(r"[,，、;；]", token) if "/" not in token else [token])
+            ]
         url_list = []
-        for u in str(urls or "").split():
-            u = u.strip().rstrip(",")
+        for u in parts:
+            u = str(u or "").strip().rstrip(",，、;；")
             if not u:
                 continue
-            if not u.startswith(("http://", "https://")):
+            if not u.lower().startswith(("http://", "https://")):
                 u = "https://" + u
             url_list.append(u)
         if not url_list:
@@ -19,15 +33,19 @@ def tinyfish_fetch(urls: str, format: str = "markdown", max_chars: int = 8000, t
         if not tinyfish_api_key:
             return json.dumps({"success": False, "message": "tinyfish_api_key 不能为空", "error": "missing_tinyfish_api_key"}, ensure_ascii=False)
         fmt = (format or "markdown").strip().lower()
-        if fmt not in ("markdown", "html", "json"):
+        if fmt not in ("markdown", "html"):
             fmt = "markdown"
 
         rep = requests.post(
             url="https://api.fetch.tinyfish.ai",
             headers={"X-API-Key": tinyfish_api_key, "X-TF-Client-Name": "maxkb", "Content-Type": "application/json"},
             json={"urls": url_list, "format": fmt},
-            timeout=150
+            timeout=150,
+            allow_redirects=False
         )
+        # 不跟随重定向，避免把 X-API-Key 转发到其他主机
+        if 300 <= rep.status_code < 400:
+            raise requests.exceptions.HTTPError(f"unexpected redirect (HTTP {rep.status_code})", response=rep)
         rep.raise_for_status()
         data = rep.json()
         try:

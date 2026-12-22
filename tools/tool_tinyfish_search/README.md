@@ -50,8 +50,12 @@ def tinyfish_search(query: str, location: str = "", language: str = "", max_resu
             url="https://api.search.tinyfish.ai",
             headers={"X-API-Key": tinyfish_api_key, "X-TF-Client-Name": "maxkb"},
             params=params,
-            timeout=30
+            timeout=30,
+            allow_redirects=False
         )
+        # 不跟随重定向，避免把 X-API-Key 转发到其他主机
+        if 300 <= rep.status_code < 400:
+            raise requests.exceptions.HTTPError(f"unexpected redirect (HTTP {rep.status_code})", response=rep)
         rep.raise_for_status()
         data = rep.json()
         results = data.get("results") or []
@@ -85,6 +89,27 @@ def tinyfish_search(query: str, location: str = "", language: str = "", max_resu
         return json.dumps({"success": False, "message": "处理 TinyFish 搜索响应时发生错误", "error": str(e)}, ensure_ascii=False)
 ```
 
-## 四、相关链接
+## 四、调用示例
+
+在工作流中引用：`query` 选择「开始」节点的用户问题，`max_results` 填 `3`。直接调用（Python）：
+
+```python
+r = tinyfish_search(query="MaxKB 是什么", location="CN", language="zh", max_results=3, tinyfish_api_key="你的 API Key")
+```
+
+返回结构（JSON 字符串，内容为示意）：
+
+```json
+{
+  "success": true,
+  "message": "TinyFish 搜索成功",
+  "query": "MaxKB 是什么",
+  "results": [
+    {"title": "页面标题", "site_name": "example.com", "url": "https://example.com/page", "snippet": "摘要", "date": null}
+  ]
+}
+```
+
+## 五、相关链接
 
 - TinyFish 文档：https://docs.tinyfish.ai
