@@ -1,0 +1,5 @@
+name: TinyFish 搜索
+tags:
+  - 联网搜索
+title: 使用 TinyFish Search API 执行联网搜索
+description: 基于 TinyFish Search API 的联网搜索工具，返回标题、链接、摘要和日期，支持按国家和语言筛选。
