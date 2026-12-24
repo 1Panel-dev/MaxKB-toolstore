@@ -1,0 +1,5 @@
+name: Context.dev 联网搜索
+tags:
+  - 联网搜索
+title: 使用 Context.dev 为 MaxKB 工作流检索公开网页
+description: 使用自己的 Context.dev API 密钥搜索公开信息，返回最多 10 条包含标题、网址和摘要的结果。适用于核实公开公告或查找文档，不会自动打开结果链接。
